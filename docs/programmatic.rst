@@ -86,6 +86,18 @@ For example::
           as a plain Numpy array, the WCS information should be passed as a
           :class:`~astropy.wcs.WCS` object to the ``wcs=`` argument.
 
+Choosing the horizontal axis
+----------------------------
+
+By default, position along the path runs horizontally (``x_axis='P'``).
+To put velocity on the horizontal axis and position on the vertical axis,
+use ``x_axis='V'``::
+
+    >>> vp = extract_pv_slice(cube, path3, x_axis='V')  # doctest: +SKIP
+
+This transposes the data and swaps the corresponding FITS WCS axes when
+available. A cube in frequency keeps its frequency axis.
+
 Saving the slice
 ----------------
 

@@ -169,3 +169,54 @@ def test_output_wcs(make_data):
             np.testing.assert_almost_equal(slice_hdu.header[key], reference[key])
         except TypeError:
             assert slice_hdu.header[key] == reference[key]
+
+
+def test_spectral_x_axis():
+    hdu = make_test_hdu()
+    hdu.data += np.arange(5)[:, None, None]
+    path = Path([(1., -0.5), (1., 3.5)])
+    pv = extract_pv_slice(hdu, path, spacing=0.4, order=0)
+    vp = extract_pv_slice(hdu, path, spacing=0.4, order=0, x_axis='V')
+
+    assert_allclose(vp.data, pv.data.T)
+    assert (vp.header['NAXIS1'], vp.header['NAXIS2']) == (5, 10)
+    assert vp.header['CTYPE1'] == 'VOPT'
+    assert vp.header['CTYPE2'] == 'OFFSET'
+    pos, vel = WCS(pv.header).pixel_to_world_values(7, 3)
+    assert_allclose(WCS(vp.header).pixel_to_world_values(3, 7), (vel, pos))
+
+
+def test_x_axis_without_wcs():
+    data = make_test_hdu().data
+    path = Path([(1., -0.5), (1., 3.5)])
+    default = extract_pv_slice(data, path, order=0)
+    pv = extract_pv_slice(data, path, order=0, x_axis='P')
+    vp = extract_pv_slice(data, path, order=0, x_axis='V')
+
+    assert_allclose(pv.data, default.data)
+    assert_allclose(vp.data, default.data.T)
+    assert 'CTYPE1' not in vp.header
+
+
+@pytest.mark.parametrize('x_axis', ['P', 'V'])
+def test_frequency_axis_with_cd_matrix(x_axis):
+    wcs = WCS(naxis=3)
+    wcs.wcs.ctype = ['RA---TAN', 'DEC--TAN', 'FREQ']
+    wcs.wcs.crpix = [1., 1., 3.]
+    wcs.wcs.crval = [20., 34., 230.e9]
+    wcs.wcs.cd = np.diag([-0.01, 0.01, -1.e6])
+
+    path = Path([(1., -0.5), (1., 3.5)])
+    result = extract_pv_slice(make_test_hdu().data, path, wcs=wcs, spacing=0.4,
+                              order=0, x_axis=x_axis)
+    offset, frequency = 7 * 0.004, 230.e9 - 1.e6
+    out = WCS(result.header)
+    if x_axis == 'P':
+        assert_allclose(out.pixel_to_world_values(7, 3), (offset, frequency))
+    else:
+        assert_allclose(out.pixel_to_world_values(3, 7), (frequency, offset))
+
+
+def test_invalid_x_axis():
+    with pytest.raises(ValueError, match='x_axis'):
+        extract_pv_slice(make_test_hdu(), [(0., 0.), (1., 1.)], x_axis='X')

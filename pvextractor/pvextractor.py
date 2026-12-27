@@ -13,7 +13,7 @@ from .utils.wcs_slicing import slice_wcs
 
 
 def extract_pv_slice(cube, path, wcs=None, spacing=1.0, order=3,
-                     respect_nan=True, assert_square=True):
+                     respect_nan=True, assert_square=True, x_axis='P'):
     """
     Given a position-position-velocity cube with dimensions (nv, ny, nx), and
     a path, extract a position-velocity slice.
@@ -51,15 +51,22 @@ def extract_pv_slice(cube, path, wcs=None, spacing=1.0, order=3,
         and set the output values of NaNs to NaN.
     assert_square : bool
         If True, the WCS-loader will check whether the pixels are square.
-        If the pixels are not square, the interpretation of the X-axis in
+        If the pixels are not square, the interpretation of the position axis in
         the extracted PV diagram is ambiguous.  In some cases, it may be
         necessary to disable this check, though.
+    x_axis : {'P', 'V'}, optional
+        Choose the horizontal axis (FITS axis 1). The default, 'P', places
+        position along the path on this axis. 'V' places the spectral axis
+        here without converting frequency or wavelength to velocity.
 
     Returns
     -------
     slice : `PrimaryHDU`
         The position-velocity slice, as a FITS HDU object
     """
+
+    if x_axis not in ('P', 'V'):
+        raise ValueError("x_axis must be 'P' or 'V'")
 
     if isinstance(cube, (str, ImageHDU, PrimaryHDU)):
         try:
@@ -106,11 +113,12 @@ def extract_pv_slice(cube, path, wcs=None, spacing=1.0, order=3,
     pv_slice = extract_slice(cube, path, wcs=wcs, spacing=pixel_spacing,
                              order=order, respect_nan=respect_nan)
 
-    # Generate output header
-    if wcs is None:
-        header = Header()
-    else:
-        header = slice_wcs(wcs, spatial_scale=world_spacing).to_header()
+    pv_wcs = slice_wcs(wcs, spatial_scale=world_spacing) if wcs is not None else None
+    if x_axis == 'V':
+        pv_slice = pv_slice.T
+        if pv_wcs is not None:
+            pv_wcs = pv_wcs.swapaxes(0, 1)
+    header = pv_wcs.to_header() if pv_wcs is not None else Header()
 
     # TODO: write path to BinTableHDU
 

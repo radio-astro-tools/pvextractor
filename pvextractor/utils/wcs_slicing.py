@@ -29,7 +29,12 @@ def slice_wcs(wcs, spatial_scale):
 
     # Set spatial parameters
     wcs_slice.wcs.crpix[0] = 1.
-    wcs_slice.wcs.cdelt[0] = spatial_scale.to(u.degree).value
+    scale = spatial_scale.to_value(u.degree)
+    # A CD matrix carries the scale itself, so WCSLIB ignores CDELT.
+    if wcs_slice.wcs.has_cd() and not wcs_slice.wcs.has_pc():
+        wcs_slice.wcs.cd[0, 0] = scale
+    else:
+        wcs_slice.wcs.cdelt[0] = scale
     wcs_slice.wcs.crval[0] = 0.
     wcs_slice.wcs.ctype[0] = "OFFSET"
     wcs_slice.wcs.cunit[0] = 'deg'
